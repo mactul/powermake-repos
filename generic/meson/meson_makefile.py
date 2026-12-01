@@ -7,6 +7,7 @@ import powermake.package
 parser = powermake.ArgumentParser()
 parser.add_argument("--dependency", metavar="DEPENDENCY", help="syntax: libname,min_ver,max_ver[,force] ; may be given multiple time", action="append", default=[])
 parser.add_argument("--meson-flag", metavar="FLAG", help="A flag to transmit to Meson, may be given multiple time", action="append", default=[])
+parser.add_argument("--emscripten-meson-flag", metavar="FLAG", help="A flag to transmit to Meson, only when the target is emscripten, may be given multiple time", action="append", default=[])
 
 
 args_parsed = parser.parse_args()
@@ -45,6 +46,9 @@ def on_build(config: powermake.Config):
         dependencies.append(lib)
 
     print("dependencies found:", dependencies)
+
+    if config.target_is_emscripten():
+        args_parsed.meson_flag.extend(args_parsed.emscripten_meson_flag)
 
     powermake.run_meson(config, "build", "--buildtype=release", f"--prefix={install_path}", *args_parsed.meson_flag, dependencies=dependencies)
     if powermake.run_command(config, ["meson", "compile", "-C", "build"]) != 0:

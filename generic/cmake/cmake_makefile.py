@@ -10,6 +10,7 @@ parser.add_argument("--cmake-static", help="instruct cmake to prefer building a 
 parser.add_argument("--need-libmath", help="instruct cmake to force include the libmath", action="store_true")
 parser.add_argument("--dependency", metavar="DEPENDENCY", help="syntax: libname,min_ver,max_ver[,force|,any_sys_ver] ; may be given multiple time", action="append", default=[])
 parser.add_argument("--mingw-dependency", metavar="DEPENDENCY", help="syntax: libname,min_ver,max_ver[,force] ; may be given multiple time", action="append", default=[])
+parser.add_argument("--emscripten-cmake-flag", metavar="FLAG", help="A flag to transmit to CMake only when the target is emscripten, may be given multiple time", action="append", default=[])
 parser.add_argument("--cmake-flag", metavar="FLAG", help="A flag to transmit to CMake, may be given multiple time", action="append", default=[])
 parser.add_argument("--autogen-sh", help="Run `bash autogen.sh` before anything else", action="store_true")
 parser.add_argument("--remove-one-subfolder", metavar="folder_name", help="If the install had an unwanted subfolder, like lib/mariadb/mariadb.so, remove this subfolder to end up with lib/mariadb.so", default=None)
@@ -93,6 +94,9 @@ def on_build(config: powermake.Config):
         ])
 
     print("dependencies found:", dependencies)
+
+    if config.target_is_emscripten():
+        args_parsed.cmake_flag.extend(args_parsed.emscripten_cmake_flag)
 
     powermake.run_cmake(config, "..", "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_INSTALL_PREFIX={install_path}", *args_parsed.cmake_flag, prefer_static=args_parsed.cmake_static, dependencies=dependencies)
     if powermake.run_command(config, ["cmake", "--build", ".", "--config", "Release", "-j", str(os.cpu_count() or 2)]) != 0:

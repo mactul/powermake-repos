@@ -99,6 +99,16 @@ def on_build(config: powermake.Config) -> None:
             target = "VC-WIN64A"
         elif config.target_simplified_architecture == "arm64":
             target = "VC-WIN64-ARM"
+    elif config.target_is_emscripten():
+        target = "linux-generic32"
+        configure_args.extend(["no-asm", "no-threads", "no-shared", "no-apps", "no-tests"])
+        os.environ["CC"] = "emcc"
+        os.environ["CXX"] = "em++"
+        os.environ["LD"] = "emcc"
+        os.environ["SHLD"] = "emcc"
+        os.environ["AR"] = "emar"
+        os.environ["RANLIB"] = "emranlib"
+        os.environ["ASM"] = ""
     # otherwise it's too risky to guess, better stick with autodetection
 
     if target is not None:

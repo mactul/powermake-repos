@@ -1,6 +1,7 @@
 import os
 import shutil
 import powermake
+import powermake.architecture
 import typing as T
 
 def windows_refresh_path_from_registry() -> None:
@@ -25,13 +26,24 @@ def windows_refresh_path_from_registry() -> None:
     os.environ["PATH"] = os.environ["PATH"] + ';' + system_path + ';' + user_path
 
 def windows_get_perl(config: powermake.Config) -> str:
-    PERL_DEFAULT_INSTALL_PATH = "C:\\Strawberry\\perl\\bin\\perl.exe"
+    if config.target_is_windows():
+        PERL_DEFAULT_INSTALL_PATH = "C:\\Strawberry\\perl\\bin\\perl.exe"
+    else:
+        PERL_DEFAULT_INSTALL_PATH = "C:\\msys64\\usr\\bin\\perl.exe"
+        os.environ["PATH"] = f"C:\\msys64\\usr\\bin{os.pathsep}{os.environ['PATH']}"
+
     if os.path.exists(PERL_DEFAULT_INSTALL_PATH):
         return PERL_DEFAULT_INSTALL_PATH
 
-    if powermake.run_command(config, ["winget", "install", "-e", "--id", "StrawberryPerl.StrawberryPerl"]) != 0:
-        raise powermake.PowerMakeRuntimeError("Unable to install Strawberry Perl, required to compile OpenSSL")
-    windows_refresh_path_from_registry()
+    if config.target_is_windows():
+        if powermake.run_command(config, ["winget", "install", "-e", "--id", "StrawberryPerl.StrawberryPerl"]) != 0:
+            raise powermake.PowerMakeRuntimeError("Unable to install Strawberry Perl, required to compile OpenSSL")
+        windows_refresh_path_from_registry()
+    else:
+        if powermake.run_command(config, ["winget", "install", "-e", "--id", " MSYS2.MSYS2"]) != 0:
+            raise powermake.PowerMakeRuntimeError("Unable to install msys2 Perl, required to compile OpenSSL for Android")
+        if powermake.run_command(config, ["pacman", "-S", "--needed", "--noconfirm", "make", "perl"]) != 0:
+            raise powermake.PowerMakeRuntimeError("Unable to install msys2 Perl, required to compile OpenSSL for Android")
 
     if os.path.exists(PERL_DEFAULT_INSTALL_PATH):
         return PERL_DEFAULT_INSTALL_PATH
@@ -39,7 +51,7 @@ def windows_get_perl(config: powermake.Config) -> str:
     perl_exe = shutil.which("perl")
 
     if perl_exe is None:
-        raise powermake.PowerMakeRuntimeError("Unable to find Strawberry Perl, required to compile OpenSSL")
+        raise powermake.PowerMakeRuntimeError("Unable to find Perl, required to compile OpenSSL")
 
     return perl_exe
 
@@ -59,16 +71,22 @@ def on_build(config: powermake.Config) -> None:
         install_path = config._args_parsed.install
     else:
         install_path = "./install"
+    
+    openssl_dir = os.path.join(install_path, "ssl")
 
-    configure_args = [f"--prefix={install_path}", f"--openssldir={os.path.join(install_path, "ssl")}"]
+    if config.host_is_windows() and not config.target_is_windows():
+        install_path = install_path.replace('\\', '/')
+        openssl_dir = openssl_dir.replace('\\', '/')
 
-    perl_exe = shutil.which("perl")
+    configure_args = [f"--prefix={install_path}", f"--openssldir={openssl_dir}", "no-fuzz-afl", "no-fuzz-libfuzzer", "no-tests"]
+
+    if config.host_is_windows():
+        perl_exe = windows_get_perl(config)
+    else:
+        perl_exe = shutil.which("perl")
 
     if perl_exe is None:
-        if config.host_is_windows():
-            perl_exe = windows_get_perl(config)
-        else:
-            raise powermake.PowerMakeRuntimeError("Unable to find perl, required to compile OpenSSL")
+        raise powermake.PowerMakeRuntimeError("Unable to find perl, required to compile OpenSSL")
 
     if config.host_is_windows():
         windows_get_nasm(config)
@@ -76,7 +94,31 @@ def on_build(config: powermake.Config) -> None:
         os.environ["ASM"] = shutil.which("nasm") or ""
 
     target = None
-    if config.target_is_mingw() and config.target_simplified_architecture == "x86":
+    if config.target_is_android():
+        if config.target_simplified_architecture == "x86":
+            target = "linux-x86" if config.host_is_windows() else "android-x86"
+        elif config.target_simplified_architecture == "x64":
+            target = "linux-x86_64" if config.host_is_windows() else "android-x86_64"
+        elif config.target_simplified_architecture == "arm64":
+            target = "linux-aarch64" if config.host_is_windows() else "android-arm64"
+        elif config.target_simplified_architecture == "arm32":
+            target = "linux-armv4" if config.host_is_windows() else "android-arm"
+        else:
+            target = "linux-aarch64" if config.host_is_windows() else "android"
+        os.environ["ANDROID_NDK_ROOT"] = os.path.join(config.sdk_path, "ndk", "27.3.13750724")
+        if config.c_compiler is not None:
+            ranlib = shutil.which(os.path.join(os.path.dirname(config.c_compiler.path), "llvm-ranlib"))
+            if ranlib is not None:
+                os.environ["RANLIB"] = ranlib
+            os.environ["PATH"] = f"{os.path.join(config.sdk_path, 'jdk', 'jdk-21.0.2', 'bin')}{os.pathsep}{os.path.dirname(config.c_compiler.path)}{os.pathsep}{os.environ['PATH']}"
+        if config.host_is_windows():
+            if shutil.which("make") is None:
+                if powermake.run_command(config, ["winget", "install", "-e", "--id", "GnuWin32.Make"]) != 0:
+                    raise powermake.PowerMakeRuntimeError("Unable to install GNU Make, required to compile OpenSSL for Android")
+                os.environ["PATH"] = f"C:\\Program Files (x86)\\GnuWin32\\bin{os.pathsep}{os.environ['PATH']}"
+            os.environ["ANDROID_NDK_ROOT"] = os.environ["ANDROID_NDK_ROOT"].replace("\\", "/")
+            os.environ["RANLIB"] = os.environ["RANLIB"].replace("\\", "/")
+    elif config.target_is_mingw() and config.target_simplified_architecture == "x86":
         target = "mingw"
     elif config.target_is_mingw() and config.target_simplified_architecture == "x64":
         target = "mingw64"
@@ -101,7 +143,7 @@ def on_build(config: powermake.Config) -> None:
             target = "VC-WIN64-ARM"
     elif config.target_is_emscripten():
         target = "linux-generic32"
-        configure_args.extend(["no-asm", "no-threads", "no-shared", "no-apps", "no-tests"])
+        configure_args.extend(["no-asm", "no-threads", "no-shared", "no-apps"])
         os.environ["CC"] = "emcc"
         os.environ["CXX"] = "em++"
         os.environ["LD"] = "emcc"
@@ -109,6 +151,14 @@ def on_build(config: powermake.Config) -> None:
         os.environ["AR"] = "emar"
         os.environ["RANLIB"] = "emranlib"
         os.environ["ASM"] = ""
+    
+    if config.host_is_windows() and not config.target_is_windows():
+        os.environ["CC"] = os.environ["CC"].replace("\\", "/")
+        os.environ["CXX"] = os.environ["CXX"].replace("\\", "/")
+        os.environ["AR"] = os.environ["AR"].replace("\\", "/")
+        os.environ["LD"] = os.environ["LD"].replace("\\", "/")
+        os.environ["SHLD"] = os.environ["SHLD"].replace("\\", "/")
+        os.environ["ASM"] = os.environ["ASM"].replace("\\", "/")
     # otherwise it's too risky to guess, better stick with autodetection
 
     if target is not None:

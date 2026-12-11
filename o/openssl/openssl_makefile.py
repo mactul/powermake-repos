@@ -36,11 +36,11 @@ def windows_get_perl(config: powermake.Config) -> str:
         return PERL_DEFAULT_INSTALL_PATH
 
     if config.target_is_windows():
-        if powermake.run_command(config, ["winget", "install", "-e", "--id", "StrawberryPerl.StrawberryPerl"]) != 0:
+        if powermake.run_command(config, ["winget", "install", "--accept-package-agreements", "--accept-source-agreements", "-e", "--id", "StrawberryPerl.StrawberryPerl"]) != 0:
             raise powermake.PowerMakeRuntimeError("Unable to install Strawberry Perl, required to compile OpenSSL")
         windows_refresh_path_from_registry()
     else:
-        if powermake.run_command(config, ["winget", "install", "-e", "--id", " MSYS2.MSYS2"]) != 0:
+        if powermake.run_command(config, ["winget", "install", "--accept-package-agreements", "--accept-source-agreements", "-e", "--id", " MSYS2.MSYS2"]) != 0:
             raise powermake.PowerMakeRuntimeError("Unable to install msys2 Perl, required to compile OpenSSL for Android")
         if powermake.run_command(config, ["pacman", "-S", "--needed", "--noconfirm", "make", "perl"]) != 0:
             raise powermake.PowerMakeRuntimeError("Unable to install msys2 Perl, required to compile OpenSSL for Android")
@@ -59,7 +59,7 @@ def windows_get_nasm(config: powermake.Config) -> None:
     if shutil.which("nasm") is not None:
         return
 
-    if powermake.run_command(config, ["winget", "install", "-e", "--id", "NASM.NASM"]) != 0:
+    if powermake.run_command(config, ["winget", "install", "--accept-package-agreements", "--accept-source-agreements", "-e", "--id", "NASM.NASM"]) != 0:
         raise powermake.PowerMakeRuntimeError("Unable to install Nasm, required to compile OpenSSL")
     windows_refresh_path_from_registry()
 
@@ -113,7 +113,7 @@ def on_build(config: powermake.Config) -> None:
             os.environ["PATH"] = f"{os.path.join(config.sdk_path, 'jdk', 'jdk-21.0.2', 'bin')}{os.pathsep}{os.path.dirname(config.c_compiler.path)}{os.pathsep}{os.environ['PATH']}"
         if config.host_is_windows():
             if shutil.which("make") is None:
-                if powermake.run_command(config, ["winget", "install", "-e", "--id", "GnuWin32.Make"]) != 0:
+                if powermake.run_command(config, ["winget", "install", "--accept-package-agreements", "--accept-source-agreements", "-e", "--id", "GnuWin32.Make"]) != 0:
                     raise powermake.PowerMakeRuntimeError("Unable to install GNU Make, required to compile OpenSSL for Android")
                 os.environ["PATH"] = f"C:\\Program Files (x86)\\GnuWin32\\bin{os.pathsep}{os.environ['PATH']}"
             os.environ["ANDROID_NDK_ROOT"] = os.environ["ANDROID_NDK_ROOT"].replace("\\", "/")

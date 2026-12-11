@@ -1,3 +1,4 @@
+from gettext import install
 import os
 import powermake
 import typing as T
@@ -50,12 +51,18 @@ def on_build(config: powermake.Config):
     if config.target_is_emscripten():
         args_parsed.meson_flag.extend(args_parsed.emscripten_meson_flag)
 
+    if config.host_is_windows() and not config.target_is_windows():
+        install_path = "/"
+
     powermake.run_meson(config, "build", "--buildtype=release", f"--prefix={os.path.abspath(install_path)}", *args_parsed.meson_flag, dependencies=dependencies)
     if powermake.run_command(config, ["meson", "compile", "-C", "build"]) != 0:
         raise powermake.PowerMakeRuntimeError("build failed")
 
 def on_install(config: powermake.Config, install_path: T.Union[str, None]):
-    if powermake.run_command(config, ["meson", "install", "-C", "build"]) != 0:
+    additional_args = []
+    if install_path is not None and config.host_is_windows() and not config.target_is_windows():
+        additional_args = ["--destdir", install_path]
+    if powermake.run_command(config, ["meson", "install", "-C", "build", *additional_args]) != 0:
         raise powermake.PowerMakeRuntimeError("meson install failed")
 
 powermake.run("generic_meson", build_callback=on_build, install_callback=on_install, args_parsed=args_parsed)

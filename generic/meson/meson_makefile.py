@@ -50,7 +50,7 @@ def on_build(config: powermake.Config):
     if config.target_is_emscripten():
         args_parsed.meson_flag.extend(args_parsed.emscripten_meson_flag)
 
-    powermake.run_meson(config, "build", "--buildtype=release", f"--prefix={install_path}", *args_parsed.meson_flag, dependencies=dependencies)
+    powermake.run_meson(config, "build", "--buildtype=release", f"--prefix={os.path.abspath(install_path)}", *args_parsed.meson_flag, dependencies=dependencies)
     if powermake.run_command(config, ["meson", "compile", "-C", "build"]) != 0:
         raise powermake.PowerMakeRuntimeError("build failed")
 

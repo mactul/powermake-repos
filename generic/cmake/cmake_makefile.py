@@ -20,6 +20,20 @@ parser.add_argument("--copy-tree", metavar="SRC,DEST", help="Copy a folder from 
 args_parsed = parser.parse_args()
 
 
+def windows_set_autotools_env(config: powermake.Config) -> None:
+    os.environ["PATH"] = f"C:\\msys64\\usr\\bin{os.pathsep}{os.environ['PATH']}"
+
+    if shutil.which("bash") is not None and shutil.which("autoreconf") is not None:
+        return
+
+    if not os.path.exists("C:\\msys64\\usr\\bin\\bash.exe"):
+        if powermake.run_command(config, ["winget", "install", "--disable-interactivity", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "-e", "--id", "MSYS2.MSYS2"]) != 0:
+                raise powermake.PowerMakeRuntimeError("Unable to install msys2 Bash, required to run autogen.sh")
+    if not os.path.exists("C:\\msys64\\usr\\bin\\autoreconf"):
+        if powermake.run_command(config, ["pacman", "-S", "--needed", "--noconfirm", "autotools", "git"]) != 0:
+            raise powermake.PowerMakeRuntimeError("Unable to install msys2 autotools, required to run autogen.sh")
+
+
 def on_build(config: powermake.Config):
     if config._args_parsed.install is None:
         raise powermake.PowerMakeValueError("You should use this makefile with -r and --install")
@@ -34,7 +48,10 @@ def on_build(config: powermake.Config):
         del os.environ["ASM"]  # This might not have the same meaning for CMake
 
     if args_parsed.autogen_sh:
-        if powermake.run_command(config, ["bash", "autogen.sh"], cwd="..") != 0:
+        if config.host_is_windows():
+            windows_set_autotools_env(config)
+        bash = shutil.which("bash") or "bash"
+        if powermake.run_command(config, [bash, "autogen.sh"], cwd="..") != 0:
             raise powermake.PowerMakeRuntimeError("autogen failed")
 
 

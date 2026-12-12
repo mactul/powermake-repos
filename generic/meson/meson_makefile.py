@@ -53,8 +53,10 @@ def on_build(config: powermake.Config):
 
     if config.host_is_windows() and not config.target_is_windows():
         install_path = "/"
+    else:
+        install_path = os.path.abspath(install_path)
 
-    powermake.run_meson(config, "build", "--buildtype=release", f"--prefix={os.path.abspath(install_path)}", *args_parsed.meson_flag, dependencies=dependencies)
+    powermake.run_meson(config, "build", "--buildtype=release", f"--prefix={install_path}", *args_parsed.meson_flag, dependencies=dependencies)
     if powermake.run_command(config, ["meson", "compile", "-C", "build"]) != 0:
         raise powermake.PowerMakeRuntimeError("build failed")
 

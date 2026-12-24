@@ -28,6 +28,9 @@ def on_build(config: powermake.Config):
 
     install_path = config._args_parsed.install
 
+    if config.host_is_windows() and not config.target_is_windows():
+        install_path = install_path.replace('\\', '/')
+
 
     del os.environ["LD"]
     del os.environ["SHLD"]
@@ -48,6 +51,12 @@ def on_build(config: powermake.Config):
 
         if config.host_simplified_architecture == "x64" and config.target_simplified_architecture == "x86":
             os.environ["CFLAGS"] = shlex.join(config.c_compiler.translate_flags(["-m32"]))
+
+        if config.host_is_windows() and not config.target_is_windows():
+            os.environ["CC"] = os.environ["CC"].replace("\\", "/")
+            os.environ["CXX"] = os.environ["CXX"].replace("\\", "/")
+            os.environ["AR"] = os.environ["AR"].replace("\\", "/")
+            os.environ["ASM"] = os.environ["ASM"].replace("\\", "/")
 
         if powermake.run_command(config, [bash, "configure", f"--host={host}", f"--prefix={install_path}", f"--exec-prefix={install_path}"]) != 0:
             raise powermake.PowerMakeRuntimeError("configure failed")
